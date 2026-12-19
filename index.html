@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#050a1f">
+<title>크리스마스 트리</title>
+<meta name="claude:search" content="휴대폰 화면 전체를 채우는 애니메이션 크리스마스 트리입니다. 눈 내리는 밤하늘 아래 전나무에 반짝이는 전구, 오너먼트, 빛나는 별, 선물 상자가 놓여 있습니다. 화면을 탭하면 조명 모드가 바뀌고 길게 누르면 문구를 켜고 끕니다. 라이브 배경화면, 크리스마스 무드등 같은 화면입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#050a1f;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block}
+#hint{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:rgba(5,10,31,.62);color:#f6ecd0;font:14px/1.3 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;white-space:nowrap;transition:opacity 1s;pointer-events:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#hint.off{opacity:0}
+#mode{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:rgba(5,10,31,.55);color:#f6ecd0;font:14px/1.3 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;opacity:0;transition:opacity .6s;pointer-events:none}
+#mode.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="눈 내리는 밤, 반짝이는 크리스마스 트리와 선물" role="img"></canvas>
+<div id="mode"></div>
+<div id="hint">탭: 조명 바꾸기 · 길게 누르기: 문구 켜기/끄기</div>
+<script>
+{
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const hint = document.getElementById('hint'), modeEl = document.getElementById('mode');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MODES = ['알록달록 반짝임', '따뜻한 전구', '흐르는 불빛'];
+let mode = 0, showText = true;
+let W, H, dpr, S = {};
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+/* glow sprites */
+const LIGHT_COLORS = ['#ff3b3b', '#ffcf4a', '#3fa2ff', '#4dff8a', '#ff5fd2', '#ffffff'];
+const WARM = '#ffd38a';
+function glowSprite(col) {
+  const c = mk(64, 64), g = c.getContext('2d'), k = hex(col);
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(.12, rgb(mix(k, [255, 255, 255], .5), .95));
+  gr.addColorStop(.3, rgb(k, .55));
+  gr.addColorStop(.6, rgb(k, .14));
+  gr.addColorStop(1, rgb(k, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return c;
+}
+const GLOW = {}; [...LIGHT_COLORS, WARM].forEach(c => GLOW[c] = glowSprite(c));
+const FLAKE = (() => { const c = mk(32, 32), g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(.45, 'rgba(240,246,255,.55)'); gr.addColorStop(1, 'rgba(230,240,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return c; })();
+
+/* geometry */
+function layout() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const groundY = H * 0.835, baseY = H * 0.795;
+  const topY = H * 0.155;
+  const h = baseY - topY;
+  const maxR = Math.min(W * 0.48, h * 0.43);
+  S = { cx: W / 2, groundY, baseY, topY, h, maxR, k: maxR / 180 };
+  S.starR = clamp(maxR * 0.17, 18, 60);
+  build();
+}
+const TIERS = 7;
+function rad(t) {
+  const s = (t * TIERS) % 1;
+  return S.maxR * (0.03 + 0.97 * t) * (0.66 + 0.34 * Math.pow(s, 0.8));
+}
+
+function build() {
+  const R = rng(1225);
+  const { cx, groundY, baseY, topY, h, maxR, k } = S;
+
+  /* ---------- background ---------- */
+  const bg = mk(W * dpr, H * dpr), b = bg.getContext('2d'); b.scale(dpr, dpr);
+  let g = b.createLinearGradient(0, 0, 0, groundY);
+  g.addColorStop(0, '#03061a'); g.addColorStop(.55, '#0a1636'); g.addColorStop(1, '#1d2d55');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  // moon glow
+  g = b.createRadialGradient(W * .85, H * .08, 0, W * .85, H * .08, W * .5);
+  g.addColorStop(0, 'rgba(170,190,255,.18)'); g.addColorStop(1, 'rgba(170,190,255,0)');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  // distant bokeh
+  for (let i = 0; i < 26; i++) {
+    const x = R() * W, y = groundY - R() * H * 0.25, r = (8 + R() * 26) * (W / 400);
+    const col = hex(R() < .7 ? '#ffc970' : R() < .5 ? '#ff6b6b' : '#7fb2ff');
+    g = b.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgb(col, .16)); g.addColorStop(.7, rgb(col, .08)); g.addColorStop(1, rgb(col, 0));
+    b.fillStyle = g; b.beginPath(); b.arc(x, y, r, 0, 7); b.fill();
+  }
+  // far forest silhouette
+  const hz = groundY - H * 0.012;
+  for (let pass = 0; pass < 2; pass++) {
+    b.fillStyle = pass ? '#0b1631' : '#121f40';
+    for (let x = -20; x < W + 20;) {
+      const th = (pass ? 22 : 14) * (W / 400) * (0.6 + R() * 0.9), tw = th * 0.42;
+      const by = hz - (pass ? 0 : 6);
+      b.beginPath(); b.moveTo(x - tw, by); b.lineTo(x, by - th); b.lineTo(x + tw, by); b.fill();
+      x += tw * (0.7 + R() * 0.9);
+    }
+  }
+  // snow ground
+  b.beginPath(); b.moveTo(0, H);
+  for (let x = 0; x <= W; x += 6) b.lineTo(x, groundY - H * 0.012 + Math.sin(x * 0.02) * 3 + Math.sin(x * 0.007 + 1) * 5);
+  b.lineTo(W, H); b.closePath();
+  g = b.createLinearGradient(0, groundY - 20, 0, H);
+  g.addColorStop(0, '#c8d6ec'); g.addColorStop(.4, '#8ea3c8'); g.addColorStop(1, '#3d4f78');
+  b.fillStyle = g; b.fill();
+  // warm light pool from the tree
+  g = b.createRadialGradient(cx, groundY + 4, 0, cx, groundY + 4, maxR * 1.7);
+  g.addColorStop(0, 'rgba(255,190,110,.42)'); g.addColorStop(.5, 'rgba(255,170,90,.14)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+  b.fillStyle = g; b.fillRect(0, groundY - maxR, W, H);
+  S.bg = bg;
+
+  /* ---------- tree ---------- */
+  const tr = mk(W * dpr, H * dpr), t2 = tr.getContext('2d'); t2.scale(dpr, dpr);
+  // trunk
+  const tw = maxR * 0.13;
+  g = t2.createLinearGradient(cx - tw, 0, cx + tw, 0);
+  g.addColorStop(0, '#2a160b'); g.addColorStop(.35, '#6a3d1f'); g.addColorStop(1, '#1c0e06');
+  t2.fillStyle = g; t2.fillRect(cx - tw / 2, baseY - h * 0.08, tw, groundY - baseY + h * 0.08 + 4);
+  // interior shadow body
+  t2.beginPath();
+  for (let i = 0; i <= 120; i++) { const t = i / 120; t2.lineTo(cx - rad(t) * 0.8, topY + t * h); }
+  for (let i = 120; i >= 0; i--) { const t = i / 120; t2.lineTo(cx + rad(t) * 0.8, topY + t * h); }
+  g = t2.createLinearGradient(0, topY, 0, baseY);
+  g.addColorStop(0, '#05190c'); g.addColorStop(1, '#020d06');
+  t2.fillStyle = g; t2.fill();
+
+  // needles, bucketed by layer & shade
+  const STOPS = ['#01100a', '#06281a', '#0d3a1f', '#185329', '#256c33', '#3b8540', '#5c9d4e', '#89bb6a'].map(hex);
+  const NB = 12, buckets = [];
+  const shadeCol = v => { const p = v * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(p)); return mix(STOPS[i], STOPS[i + 1], p - i); };
+  const push = (key, x1, y1, x2, y2) => (buckets[key] || (buckets[key] = [])).push(x1, y1, x2, y2);
+  const area = W * H / (390 * 844);
+  const N = Math.round(clamp(2600 * Math.sqrt(area), 1500, 3600));
+  const nl0 = 4.2 * k;
+  for (let n = 0; n < N; n++) {
+    const t = Math.pow(R(), 0.72) * 0.99 + 0.01;
+    const rr = rad(t), s = (t * TIERS) % 1;
+    const layer = n < N * 0.3 ? 0 : n < N * 0.62 ? 1 : 2;
+    const side = R() < .5 ? -1 : 1;
+    const y0 = topY + t * h;
+    let x0, x1, y1, ln;
+    if (layer === 0 || R() < 0.45) { // edge branch reaching outwards
+      x0 = cx + side * rr * (0.15 + R() * 0.35);
+      x1 = cx + side * rr * (0.82 + R() * 0.2);
+      y1 = y0 + (x1 - x0) * side * (0.18 + R() * 0.2);
+    } else { // face sprig pointing out of the tree
+      const f = (R() * 2 - 1) * 0.92;
+      x0 = cx + f * rr;
+      ln = maxR * (0.05 + R() * 0.07) * (0.6 + 0.4 * t);
+      const a = Math.PI / 2 + (f * 0.9) * -1 + (R() - .5) * 0.9;
+      x1 = x0 + Math.cos(a) * ln * Math.sign(f || 1) * Math.abs(f) + (R() - .5) * ln * .6;
+      y1 = y0 + ln * (0.3 + R() * 0.4);
+    }
+    const len = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(3, Math.round(len / (2.6 * k)));
+    const cxq = (x0 + x1) / 2, cyq = Math.min(y0, y1) - len * 0.08;
+    const dir = Math.atan2(y1 - y0, x1 - x0);
+    const lx = clamp((x0 - cx) / (rr + 1), -1, 1);
+    let light = (0.62 - 0.22 * lx) * (0.55 + 0.55 * s) * [0.42, 0.72, 1][layer] * (0.85 + R() * 0.3);
+    const frosty = layer === 2 && s > 0.8 && R() < 0.035;
+    const nl = nl0 * (0.55 + 0.45 * t) * (0.8 + R() * 0.4);
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps, iu = 1 - u;
+      const px = iu * iu * x0 + 2 * iu * u * cxq + u * u * x1;
+      const py = iu * iu * y0 + 2 * iu * u * cyq + u * u * y1;
+      const sh = clamp(light * (0.8 + 0.3 * u) + (R() - .5) * 0.1, 0, 0.999);
+      const key = frosty && u > 0.5 ? 3 * NB + layer : layer * NB + Math.floor(sh * NB);
+      for (const sgn of [-1, 1]) {
+        const a = dir + sgn * (0.75 + R() * 0.45) + 0.25;
+        const l = nl * (1 - u * 0.45);
+        push(key, px, py, px + Math.cos(a) * l, py + Math.sin(a) * l);
+      }
+    }
+  }
+  t2.lineCap = 'round';
+  for (let key = 0; key < buckets.length; key++) {
+    const arr = buckets[key]; if (!arr) continue;
+    const layer = key >= 3 * NB ? key - 3 * NB : Math.floor(key / NB);
+    const frost = key >= 3 * NB;
+    t2.strokeStyle = frost ? 'rgba(215,228,240,.38)' : rgb(shadeCol(((key % NB) + 0.5) / NB));
+    t2.lineWidth = (frost ? 1.2 : [1.3, 1.15, 1.05][layer]) * Math.max(.8, k);
+    t2.beginPath();
+    for (let i = 0; i < arr.length; i += 4) { t2.moveTo(arr[i], arr[i + 1]); t2.lineTo(arr[i + 2], arr[i + 3]); }
+    t2.stroke();
+  }
+
+  // bead garlands
+  const garl = [];
+  for (let tier = 1; tier < TIERS; tier++) {
+    const t = (tier + 0.72) / TIERS; if (t > 0.97) continue;
+    const rr = rad(t) * 0.86, y = topY + t * h;
+    const tilt = (tier % 2 ? 1 : -1) * h * 0.035;
+    const ax = cx - rr, ay = y - tilt, bx = cx + rr, by = y + tilt;
+    const mx = cx, my = y + h * 0.045;
+    garl.push([ax, ay, mx, my, bx, by]);
+  }
+  for (const [ax, ay, mx, my, bx, by] of garl) {
+    const len = Math.hypot(bx - ax, by - ay) * 1.1, n = Math.round(len / (3.4 * k));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, iu = 1 - u;
+      const x = iu * iu * ax + 2 * iu * u * mx + u * u * bx, y = iu * iu * ay + 2 * iu * u * my + u * u * by;
+      const r = 1.7 * k;
+      const gg = t2.createRadialGradient(x - r * .4, y - r * .4, 0, x, y, r);
+      gg.addColorStop(0, '#fff6c8'); gg.addColorStop(.45, '#e2b23f'); gg.addColorStop(1, '#6b4a0e');
+      t2.fillStyle = gg; t2.beginPath(); t2.arc(x, y, r, 0, 7); t2.fill();
+    }
+  }
+
+  // ornaments
+  const ORN = [['#d81c2c', '#ff8a8a', '#4d0309'], ['#d6a530', '#fff0b0', '#5a3d06'], ['#c9d2dc', '#ffffff', '#3b4552'], ['#1e4fb8', '#9cc0ff', '#071a4a'], ['#8d1d6b', '#f19ad6', '#2e0623']];
+  const orns = [], tries = 900, want = Math.round(clamp(30 * Math.sqrt(area), 20, 40));
+  for (let i = 0; i < tries && orns.length < want; i++) {
+    const t = 0.12 + R() * 0.84, rr = rad(t);
+    const x = cx + (R() * 2 - 1) * rr * 0.78, y = topY + t * h;
+    const r = maxR * (0.042 + R() * 0.025) * (0.55 + 0.45 * t);
+    if (orns.some(o => Math.hypot(o.x - x, o.y - y) < (o.r + r) * 1.9)) continue;
+    orns.push({ x, y, r, c: ORN[Math.floor(R() * ORN.length)], ph: R() * 6.28 });
+  }
+  for (const o of orns) {
+    const { x, y, r, c } = o;
+    t2.strokeStyle = 'rgba(230,200,120,.6)'; t2.lineWidth = .7;
+    t2.beginPath(); t2.moveTo(x, y - r * 1.15); t2.lineTo(x + r * .1, y - r * 1.9); t2.stroke();
+    // shadow on branches
+    t2.fillStyle = 'rgba(0,0,0,.35)'; t2.beginPath(); t2.ellipse(x + r * .25, y + r * .35, r * 1.05, r * .95, 0, 0, 7); t2.fill();
+    const gg = t2.createRadialGradient(x - r * .38, y - r * .42, r * .05, x, y, r * 1.05);
+    gg.addColorStop(0, c[1]); gg.addColorStop(.35, c[0]); gg.addColorStop(.85, c[2]); gg.addColorStop(1, rgb(hex(c[2]), .95));
+    t2.fillStyle = gg; t2.beginPath(); t2.arc(x, y, r, 0, 7); t2.fill();
+    // rim light from tree lights
+    const rim = t2.createRadialGradient(x + r * .5, y + r * .55, 0, x + r * .5, y + r * .55, r * .7);
+    rim.addColorStop(0, 'rgba(255,210,140,.45)'); rim.addColorStop(1, 'rgba(255,210,140,0)');
+    t2.fillStyle = rim; t2.beginPath(); t2.arc(x, y, r, 0, 7); t2.fill();
+    // specular
+    t2.fillStyle = 'rgba(255,255,255,.85)'; t2.beginPath(); t2.ellipse(x - r * .38, y - r * .45, r * .2, r * .12, -0.7, 0, 7); t2.fill();
+    // cap
+    const cg = t2.createLinearGradient(x - r * .25, 0, x + r * .25, 0);
+    cg.addColorStop(0, '#7a5a18'); cg.addColorStop(.4, '#f3d98a'); cg.addColorStop(1, '#6b4b10');
+    t2.fillStyle = cg; t2.fillRect(x - r * .22, y - r * 1.18, r * .44, r * .26);
+  }
+  S.orns = orns;
+  S.tree = tr;
+
+  /* ---------- lights ---------- */
+  const lights = [];
+  const strands = 3, perStrand = Math.round(clamp(80 * Math.sqrt(area), 55, 110));
+  for (let st = 0; st < strands; st++) {
+    const off = st * 2.1, turns = 6.2;
+    let idx = 0;
+    for (let i = 0; i < perStrand * 2; i++) {
+      const sp = 0.04 + 0.95 * i / (perStrand * 2);
+      const th = sp * turns * Math.PI * 2 + off;
+      const z = Math.cos(th);
+      if (z < -0.1) continue;
+      const rr = rad(sp);
+      const x = cx + Math.sin(th) * rr * 0.9, y = topY + sp * h + z * h * 0.012;
+      lights.push({ x, y, z, s: (0.55 + 0.45 * z) * (0.65 + 0.35 * sp) * k, ph: R() * 6.28, sp: 0.8 + R() * 2.2, ci: (st + idx) % 5, ord: idx++, st });
+    }
+  }
+  // fairy micro lights
+  for (let i = 0; i < 70 * Math.sqrt(area); i++) {
+    const t = 0.05 + R() * 0.93, rr = rad(t);
+    lights.push({ x: cx + (R() * 2 - 1) * rr * 0.85, y: topY + t * h, z: .3, s: 0.45 * k, ph: R() * 6.28, sp: 2 + R() * 4, ci: 5, ord: -1, fairy: 1 });
+  }
+  S.lights = lights;
+
+  /* ---------- star ---------- */
+  const sR = S.starR, sc = mk(sR * 2.4 * dpr, sR * 2.4 * dpr), s2 = sc.getContext('2d');
+  s2.scale(dpr, dpr); s2.translate(sR * 1.2, sR * 1.2);
+  const pts = [];
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? sR * 0.42 : sR; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  for (let i = 0; i < 10; i++) {
+    const p = pts[i], q = pts[(i + 1) % 10];
+    const lit = (Math.atan2((p[1] + q[1]) / 2, (p[0] + q[0]) / 2) + Math.PI * 0.75);
+    const v = 0.5 + 0.5 * Math.cos(lit);
+    const gg = s2.createLinearGradient(0, 0, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    gg.addColorStop(0, '#fffbe0'); gg.addColorStop(1, rgb(mix(hex('#9a6b06'), hex('#ffe07a'), v)));
+    s2.fillStyle = gg; s2.beginPath(); s2.moveTo(0, 0); s2.lineTo(p[0], p[1]); s2.lineTo(q[0], q[1]); s2.closePath(); s2.fill();
+  }
+  s2.strokeStyle = 'rgba(255,245,200,.9)'; s2.lineWidth = 0.8; s2.lineJoin = 'round';
+  s2.beginPath(); pts.forEach((p, i) => i ? s2.lineTo(p[0], p[1]) : s2.moveTo(p[0], p[1])); s2.closePath(); s2.stroke();
+  S.star = sc; S.starPts = pts.filter((_, i) => i % 2 === 0);
+  S.starX = cx; S.starY = topY - sR * 0.35;
+
+  /* ---------- presents ---------- */
+  const fr = mk(W * dpr, H * dpr), f2 = fr.getContext('2d'); f2.scale(dpr, dpr);
+  const U = maxR;
+  const boxes = [
+    // back row: [x offset, width, height, body, ribbon, row]
+    [-0.62, 0.36, 0.30, '#1f6b3a', '#e9c35a', 0],
+    [0.18, 0.40, 0.38, '#c1121f', '#f4e7c5', 0],
+    [0.66, 0.30, 0.24, '#1d3f8f', '#e8e8f0', 0],
+    // front row
+    [-0.92, 0.30, 0.22, '#e6e1d4', '#c1121f', 1],
+    [-0.36, 0.34, 0.20, '#7a1630', '#e9c35a', 1],
+    [0.0, 0.26, 0.30, '#d9a42c', '#8b0f1c', 1],
+    [0.46, 0.38, 0.19, '#245a8a', '#f2d27a', 1],
+    [0.94, 0.24, 0.18, '#a4152b', '#fdfdf7', 1],
+  ];
+  for (const [ox, bw, bh, col, rib, row] of boxes) {
+    const w = bw * U, hh = bh * U, x = cx + ox * U - w / 2, gy = groundY + (row ? H * 0.012 : -H * 0.006), y = gy - hh;
+    const d = w * 0.22, dx = d * 0.55, dy = d * 0.5;
+    const C = hex(col), Rb = hex(rib);
+    // shadow
+    f2.fillStyle = 'rgba(10,15,40,.35)'; f2.beginPath(); f2.ellipse(x + w / 2 + dx / 2, gy + 2, w * 0.62, hh * 0.1 + 3, 0, 0, 7); f2.fill();
+    // side face
+    f2.fillStyle = rgb(mix(C, [0, 0, 0], .45));
+    f2.beginPath(); f2.moveTo(x + w, y); f2.lineTo(x + w + dx, y - dy); f2.lineTo(x + w + dx, gy - dy); f2.lineTo(x + w, gy); f2.fill();
+    // front face
+    let gg = f2.createLinearGradient(x, y, x + w, gy);
+    gg.addColorStop(0, rgb(mix(C, [255, 230, 190], .18))); gg.addColorStop(1, rgb(mix(C, [0, 0, 0], .25)));
+    f2.fillStyle = gg; f2.fillRect(x, y, w, hh);
+    // top face
+    f2.fillStyle = rgb(mix(C, [255, 240, 210], .28));
+    f2.beginPath(); f2.moveTo(x, y); f2.lineTo(x + dx, y - dy); f2.lineTo(x + w + dx, y - dy); f2.lineTo(x + w, y); f2.fill();
+    // lid line
+    f2.fillStyle = 'rgba(0,0,0,.22)'; f2.fillRect(x, y + hh * 0.16, w, Math.max(1, hh * 0.03));
+    // ribbons
+    const rw = w * 0.12;
+    gg = f2.createLinearGradient(x + w / 2 - rw / 2, 0, x + w / 2 + rw / 2, 0);
+    gg.addColorStop(0, rgb(mix(Rb, [0, 0, 0], .25))); gg.addColorStop(.5, rgb(mix(Rb, [255, 255, 255], .35))); gg.addColorStop(1, rgb(mix(Rb, [0, 0, 0], .3)));
+    f2.fillStyle = gg; f2.fillRect(x + w / 2 - rw / 2, y, rw, hh);
+    f2.fillStyle = rgb(mix(Rb, [0, 0, 0], .4));
+    f2.beginPath(); f2.moveTo(x + w, y + hh / 2 - rw / 2); f2.lineTo(x + w + dx, y + hh / 2 - rw / 2 - dy); f2.lineTo(x + w + dx, y + hh / 2 + rw / 2 - dy); f2.lineTo(x + w, y + hh / 2 + rw / 2); f2.fill();
+    gg = f2.createLinearGradient(0, y + hh / 2 - rw / 2, 0, y + hh / 2 + rw / 2);
+    gg.addColorStop(0, rgb(mix(Rb, [255, 255, 255], .3))); gg.addColorStop(1, rgb(mix(Rb, [0, 0, 0], .25)));
+    f2.fillStyle = gg; f2.fillRect(x, y + hh / 2 - rw / 2, w, rw);
+    // ribbon on top
+    f2.fillStyle = rgb(mix(Rb, [255, 255, 255], .2));
+    f2.beginPath(); f2.moveTo(x + w / 2 - rw / 2, y); f2.lineTo(x + w / 2 - rw / 2 + dx, y - dy); f2.lineTo(x + w / 2 + rw / 2 + dx, y - dy); f2.lineTo(x + w / 2 + rw / 2, y); f2.fill();
+    f2.beginPath(); f2.moveTo(x + dx / 2, y - dy / 2 - rw * .3); f2.lineTo(x + w + dx / 2, y - dy / 2 - rw * .3); f2.lineTo(x + w + dx / 2, y - dy / 2 + rw * .3); f2.lineTo(x + dx / 2, y - dy / 2 + rw * .3); f2.fill();
+    // bow
+    const bx = x + w / 2 + dx / 2, by = y - dy / 2, bs = Math.min(w, hh) * 0.28;
+    for (const sg of [-1, 1]) {
+      gg = f2.createRadialGradient(bx + sg * bs * .55, by - bs * .3, 0, bx + sg * bs * .6, by - bs * .3, bs * .8);
+      gg.addColorStop(0, rgb(mix(Rb, [255, 255, 255], .45))); gg.addColorStop(1, rgb(mix(Rb, [0, 0, 0], .35)));
+      f2.fillStyle = gg; f2.beginPath(); f2.ellipse(bx + sg * bs * .55, by - bs * .3, bs * .62, bs * .36, sg * -0.45, 0, 7); f2.fill();
+      f2.fillStyle = rgb(mix(Rb, [0, 0, 0], .5)); f2.beginPath(); f2.ellipse(bx + sg * bs * .45, by - bs * .3, bs * .22, bs * .12, sg * -0.45, 0, 7); f2.fill();
+      f2.fillStyle = rgb(mix(Rb, [0, 0, 0], .15));
+      f2.beginPath(); f2.moveTo(bx, by); f2.lineTo(bx + sg * bs * .5, by + bs * .7); f2.lineTo(bx + sg * bs * .25, by + bs * .75); f2.closePath(); f2.fill();
+    }
+    f2.fillStyle = rgb(mix(Rb, [255, 255, 255], .15)); f2.beginPath(); f2.ellipse(bx, by - bs * .25, bs * .2, bs * .17, 0, 0, 7); f2.fill();
+    // warm glow on front face from the tree above
+    gg = f2.createLinearGradient(0, y, 0, y + hh * 0.5);
+    gg.addColorStop(0, 'rgba(255,200,120,.18)'); gg.addColorStop(1, 'rgba(255,200,120,0)');
+    f2.fillStyle = gg; f2.fillRect(x, y, w, hh * .5);
+  }
+  // snow in front of the presents
+  g = f2.createLinearGradient(0, groundY + H * 0.02, 0, H);
+  g.addColorStop(0, 'rgba(170,188,220,0)'); g.addColorStop(.25, 'rgba(150,170,210,.75)'); g.addColorStop(1, '#2e3f68');
+  f2.fillStyle = g; f2.fillRect(0, groundY + H * 0.02, W, H);
+  S.front = fr;
+
+  /* ---------- sparkles, sky stars, snow ---------- */
+  S.glints = Array.from({ length: Math.round(60 * Math.sqrt(area)) }, () => ({ x: R() * W, y: groundY + R() * (H - groundY) * 0.9, ph: R() * 6.28, sp: 1 + R() * 2 }));
+  S.sky = Array.from({ length: Math.round(110 * Math.sqrt(area)) }, () => ({ x: R() * W, y: R() * groundY * 0.8, r: .4 + R() * 1.1, ph: R() * 6.28, sp: .5 + R() * 2 }));
+  const fl = Math.round(clamp(170 * area, 90, 320));
+  S.snow = Array.from({ length: fl }, () => newFlake(true));
+}
+function newFlake(anywhere) {
+  const layer = Math.random() < .55 ? 0 : Math.random() < .7 ? 1 : 2;
+  const sz = [1, 1.8, 4.5][layer] * (0.7 + Math.random() * 0.6) * Math.max(1, W / 420);
+  return { x: Math.random() * W, y: anywhere ? Math.random() * H : -10 - Math.random() * 40, r: sz, vy: [14, 26, 48][layer] * (0.7 + Math.random() * 0.6), sw: 8 + Math.random() * 20, ph: Math.random() * 6.28, layer };
+}
+
+/* ---------- frame ---------- */
+let last = performance.now();
+function lightColor(L, t) {
+  if (mode === 1 || L.fairy) return WARM;
+  return LIGHT_COLORS[L.ci];
+}
+function intensity(L, t) {
+  if (L.fairy) { const v = Math.sin(t * L.sp + L.ph); return v > 0.6 ? (v - 0.6) * 2.5 : 0.08; }
+  if (mode === 0) return 0.55 + 0.45 * Math.sin(t * L.sp * (reduce ? .3 : 1) + L.ph);
+  if (mode === 1) { const v = Math.sin(t * L.sp * 1.4 + L.ph); return 0.7 + 0.3 * v + (v > 0.97 ? 0.6 : 0); }
+  const p = ((t * 9 - L.ord * 0.5) % 6 + 6) % 6; return 0.25 + 0.75 * Math.max(0, 1 - Math.abs(p - 1) / 1.5);
+}
+function drawSnow(layerMax, layerMin, dt, t) {
+  for (const f of S.snow) {
+    if (f.layer > layerMax || f.layer < layerMin) continue;
+    if (!reduce) { f.y += f.vy * dt; f.x += Math.sin(t * 0.8 + f.ph) * f.sw * dt * 0.6; }
+    if (f.y > H + 20) Object.assign(f, newFlake(false));
+    if (f.x < -20) f.x = W + 10; else if (f.x > W + 20) f.x = -10;
+    const s = f.r * (f.layer === 2 ? 3.2 : 2.6);
+    ctx.globalAlpha = f.layer === 0 ? .55 : f.layer === 1 ? .8 : .7;
+    ctx.drawImage(FLAKE, f.x - s / 2, f.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(S.bg, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // sky stars
+  ctx.fillStyle = '#fff';
+  for (const s of S.sky) { ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * s.sp * .6 + s.ph)); ctx.fillRect(s.x, s.y, s.r, s.r); }
+  ctx.globalAlpha = 1;
+  drawSnow(0, 0, dt, t);
+  // tree
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(S.tree, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // lights
+  ctx.globalCompositeOperation = 'lighter';
+  // overall halo around the tree
+  const pulse = 0.85 + 0.15 * Math.sin(t * 0.9);
+  let g = ctx.createRadialGradient(S.cx, S.topY + S.h * 0.6, 0, S.cx, S.topY + S.h * 0.6, S.maxR * 1.6);
+  g.addColorStop(0, `rgba(255,180,90,${0.10 * pulse})`); g.addColorStop(1, 'rgba(255,180,90,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const L of S.lights) {
+    const a = intensity(L, t), col = lightColor(L, t);
+    const sz = L.s * (L.fairy ? 10 : 15) * (0.6 + 0.6 * a);
+    ctx.globalAlpha = clamp(a, 0, 1);
+    ctx.drawImage(GLOW[col], L.x - sz / 2, L.y - sz / 2, sz, sz);
+  }
+  // ornament glints
+  for (const o of S.orns) {
+    const v = Math.sin(t * 1.3 + o.ph); if (v < 0.75) continue;
+    const a = (v - 0.75) * 4, sz = o.r * 1.6 * a;
+    ctx.globalAlpha = a; ctx.drawImage(GLOW['#ffffff'], o.x - o.r * .38 - sz / 2, o.y - o.r * .45 - sz / 2, sz, sz);
+  }
+  // star halo + rays
+  const sx = S.starX, sy = S.starY, sR = S.starR;
+  ctx.globalAlpha = 1;
+  g = ctx.createRadialGradient(sx, sy, 0, sx, sy, sR * 4);
+  g.addColorStop(0, `rgba(255,236,170,${0.55 * pulse})`); g.addColorStop(.3, 'rgba(255,210,120,.18)'); g.addColorStop(1, 'rgba(255,210,120,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, sR * 4, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(reduce ? 0 : t * 0.12);
+  for (let i = 0; i < 14; i++) {
+    const a = i / 14 * Math.PI * 2, len = sR * (i % 2 ? 2.4 : 3.6) * (0.85 + 0.15 * Math.sin(t * 1.7 + i));
+    ctx.rotate(Math.PI * 2 / 14);
+    const rg = ctx.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0, 'rgba(255,240,190,.45)'); rg.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.moveTo(0, -sR * 0.08); ctx.lineTo(len, 0); ctx.lineTo(0, sR * 0.08); ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(S.star, sx - sR * 1.2, sy - sR * 1.2, sR * 2.4, sR * 2.4);
+  // star tip flare
+  ctx.globalCompositeOperation = 'lighter';
+  const fi = Math.floor(t / 1.6) % 5, fp = (t % 1.6) / 1.6, fa = Math.sin(fp * Math.PI);
+  if (!reduce) {
+    const p = S.starPts[fi], fx = sx + p[0], fy = sy + p[1], fl = sR * 1.1 * fa;
+    ctx.globalAlpha = fa; ctx.drawImage(GLOW['#ffffff'], fx - fl / 2, fy - fl / 2, fl, fl);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fillRect(fx - fl * .9, fy - .6, fl * 1.8, 1.2); ctx.fillRect(fx - .6, fy - fl * .9, 1.2, fl * 1.8);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  drawSnow(1, 1, dt, t);
+  // presents
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(S.front, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // snow glints
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of S.glints) {
+    const v = Math.sin(t * s.sp + s.ph); if (v < 0.85) continue;
+    const a = (v - 0.85) / 0.15, sz = 6 * a * Math.max(1, W / 420);
+    ctx.globalAlpha = a; ctx.drawImage(GLOW['#ffffff'], s.x - sz / 2, s.y - sz / 2, sz, sz);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  // greeting
+  if (showText) {
+    const fs = clamp(W * 0.12, 30, 72);
+    ctx.font = `${fs}px "Great Vibes", "Snell Roundhand", cursive`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const ty = S.groundY + (H - S.groundY) * 0.55;
+    ctx.shadowColor = 'rgba(255,190,90,.8)'; ctx.shadowBlur = 14 + 6 * Math.sin(t * 1.2);
+    ctx.fillStyle = '#ffe7a8'; ctx.fillText('Merry Christmas', S.cx, ty);
+    ctx.shadowBlur = 0;
+  }
+  drawSnow(2, 2, dt, t);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- interaction ---------- */
+let pressT = 0, longFired = false, modeTimer;
+function flash(txt) { modeEl.textContent = txt; modeEl.classList.add('on'); clearTimeout(modeTimer); modeTimer = setTimeout(() => modeEl.classList.remove('on'), 1600); }
+function save() { try { localStorage.setItem('xmas', JSON.stringify({ mode, showText })); } catch (e) {} }
+async function extras() {
+  try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) {}
+  try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+cv.addEventListener('pointerdown', () => { longFired = false; pressT = setTimeout(() => { longFired = true; showText = !showText; flash(showText ? '문구 켜짐' : '문구 꺼짐'); save(); }, 600); });
+cv.addEventListener('pointerup', () => {
+  clearTimeout(pressT);
+  if (longFired) return;
+  mode = (mode + 1) % MODES.length; flash(MODES[mode]); save(); extras();
+});
+cv.addEventListener('pointercancel', () => clearTimeout(pressT));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { mode = (mode + 1) % MODES.length; flash(MODES[mode]); save(); } });
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 150); });
+setTimeout(() => hint.classList.add('off'), 4500);
+
+function start(d) {
+  try { const s = JSON.parse(localStorage.getItem('xmas') || '{}'); if (s.mode != null) mode = s.mode % MODES.length; if (s.showText != null) showText = s.showText; } catch (e) {}
+  if (d && d.mode != null) { mode = d.mode; showText = d.showText; }
+  window.claude?.hot?.snapshot?.(() => ({ mode, showText }));
+  layout();
+  requestAnimationFrame(t => { last = t; frame(t); });
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
