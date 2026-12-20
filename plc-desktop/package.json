@@ -1,0 +1,44 @@
+{
+  "name": "plc-simulator-desktop",
+  "productName": "PLC 가상 실습 시뮬레이터",
+  "version": "1.0.0",
+  "description": "XGK 스타일 PLC 가상 실습 시뮬레이터 (교육용, Windows 독립 실행)",
+  "main": "main.js",
+  "author": "PLC Simulator",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node prepare.js",
+    "start": "npm run prepare-app && electron .",
+    "dist:win": "npm run prepare-app && electron-builder --win portable zip --x64"
+  },
+  "build": {
+    "appId": "edu.plcsim.desktop",
+    "artifactName": "PLC-Simulator-${version}-win-${arch}.${ext}",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "portable",
+        "zip"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "PLC-Simulator-${version}-portable.exe"
+    },
+    "afterPack": "./afterPack.js",
+    "executableName": "PLC-Simulator"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0",
+    "resedit": "^2.0.3"
+  }
+}

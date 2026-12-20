@@ -1,0 +1,35 @@
+name: PLC 시뮬레이터 Windows 빌드
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plc-simulator/**'
+      - 'plc-desktop/**'
+      - '.github/workflows/plc-desktop-windows.yml'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: plc-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: plc-desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PLC-Simulator-Windows
+          path: |
+            plc-desktop/dist/*.exe
+            plc-desktop/dist/*.zip
+          if-no-files-found: error

@@ -46,3 +46,7 @@ LS ELECTRIC PLC 가상 실습 시뮬레이터 기획안을 바탕으로 만든 *
 ```bash
 python3 build.py   # src/ → index.html
 ```
+
+## Windows 실행 파일
+
+설치 없이 실행되는 Windows 버전은 [`../plc-desktop`](../plc-desktop/README.md)에서 빌드합니다 (`npm ci && npm run dist:win`).
