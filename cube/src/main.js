@@ -831,4 +831,11 @@ if (!settings.helped) help.showModal();
 else if (!(state.scrambled && !state.solved)) openStages();
 
 // 자동 검사용 훅
-window.__cube = { pickStage, get state() { return state; }, get N() { return N; }, isSolved, applyInstant, undo, cubies: () => cubies, root, camera, newGame };
+window.__cube = {
+  pickStage, openStages, openHint, closeHint, beginTurn, setTurnAngle, endTurn,
+  renderNow: () => renderer.render(scene, camera),
+  screenOf: (x, y, z) => { const v = toScreen(new Vector3(x, y, z)); const r = canvas.getBoundingClientRect(); return { x: v.x + r.left, y: v.y + r.top }; },
+  solvePlan: () => solve(cubeModel()),
+  play: (m, dur = 260) => { finishTween(); beginTurn(m.a, m.l); animateTurn(m.q * HALF, dur, () => { endTurn(); userMove({ a: m.a, l: m.l, q: m.q }); }); },
+  get busy() { return !!tween || !!turn; },
+  get state() { return state; }, get N() { return N; }, isSolved, applyInstant, undo, cubies: () => cubies, root, camera, newGame };
