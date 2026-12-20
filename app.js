@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const cv = $('stage'), g = cv.getContext('2d');
 const { SW, SH, CX, FLOOR, KINDS } = ART;
 const KEY = 'xmas-tree-maker-v1';
+const DUR = 20; // 동영상 길이(초)
 
 /* ---------- 상태 ---------- */
 let S, nid = 1, sel = null, recording = false, tab = 'tree', textColor = 0;
@@ -307,9 +308,9 @@ $('make').onclick = () => {
   const chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   recording = true;
-  modal(`<h2>동영상을 만들고 있어요</h2><p class="note">10초 동안 트리를 녹화해요. 화면을 끄지 말고 기다려 주세요.</p><div class="bar"><i id="prog"></i></div><p id="secs">0 / 10초</p>`);
+  modal(`<h2>동영상을 만들고 있어요</h2><p class="note">${DUR}초 동안 트리를 녹화해요. 화면을 끄지 말고 기다려 주세요.</p><div class="bar"><i id="prog"></i></div><p id="secs">0 / ${DUR}초</p>`);
   const t0 = performance.now();
-  const tick = setInterval(() => { const s = Math.min(10, (performance.now() - t0) / 1000); if ($('prog')) { $('prog').style.width = s * 10 + '%'; $('secs').textContent = Math.floor(s) + ' / 10초'; } }, 200);
+  const tick = setInterval(() => { const s = Math.min(DUR, (performance.now() - t0) / 1000); if ($('prog')) { $('prog').style.width = s / DUR * 100 + '%'; $('secs').textContent = Math.floor(s) + ' / ' + DUR + '초'; } }, 200);
   rec.onstop = () => {
     clearInterval(tick); recording = false; vs.getTracks().forEach(t => t.stop());
     const mt = (rec.mimeType || type || 'video/webm').split(';')[0];
@@ -318,8 +319,8 @@ $('make').onclick = () => {
     showResult(blob, mt);
   };
   rec.start(500);
-  if (S.song !== 'none') MUSIC.play(S.song, 10);
-  setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 10200);
+  if (S.song !== 'none') MUSIC.play(S.song, DUR);
+  setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, DUR * 1000 + 200);
 };
 function showResult(blob, mt) {
   const ext = mt.includes('mp4') ? 'mp4' : 'webm', name = 'my-christmas-tree.' + ext;
