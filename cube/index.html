@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="9×9 큐브">
-<title>9×9 큐브 3D</title>
-<meta name="claude:search" content="휴대폰에서 손가락으로 줄을 밀어 돌리는 9×9 3D 큐브 퍼즐 게임입니다. 섞기, 되돌리기, 시간과 회전 수 기록, 자동 저장을 지원하고 2×2부터 9×9까지 크기를 고를 수 있습니다. 어두운 배경 위의 입체 큐브로, 루빅스 큐브 같은 회전 퍼즐 시뮬레이터입니다.">
-<meta name="description" content="휴대폰에서 손가락으로 돌리는 9×9 3D 큐브 퍼즐. 섞기, 되돌리기, 기록, 자동 저장.">
+<meta name="apple-mobile-web-app-title" content="큐브 3D">
+<title>단계별 큐브 3D</title>
+<meta name="claude:search" content="휴대폰에서 손가락으로 줄을 밀어 돌리는 3D 큐브 퍼즐 게임입니다. 3×3에서 시작해 완성할 때마다 4×4, 5×5를 거쳐 9×9까지 다음 단계가 열립니다. 섞기, 되돌리기, 시간과 회전 수 기록, 자동 저장을 지원합니다. 어두운 배경 위의 입체 큐브로, 루빅스 큐브 같은 회전 퍼즐 시뮬레이터입니다.">
+<meta name="description" content="3×3부터 9×9까지 단계별로 도전하는 휴대폰용 3D 큐브 퍼즐.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -48,9 +48,19 @@ dialog{border:0;border-radius:20px;background:var(--panel);color:var(--ink);padd
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{margin:0 0 12px;font-size:20px}
 dialog p,dialog li{color:#cfd3e0}
-.sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
-.sizes button{min-height:52px;border-radius:12px;background:#2a2e3a;font-weight:700;font-size:16px}
-.sizes button[aria-current="true"]{background:var(--acc);color:#222}
+#stages{width:min(94vw,460px)}
+#stageList{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.stage{display:flex;align-items:center;gap:12px;text-align:left;padding:12px;border-radius:14px;background:#2a2e3a;min-height:64px}
+.stage .no{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#3a3f50;font-weight:700}
+.stage .body{flex:1;display:flex;flex-direction:column;gap:2px}
+.stage b{font-size:16px}
+.stage small{font-size:13px;color:var(--dim);line-height:1.35}
+.stage em{font-style:normal;font-size:12px;color:var(--acc)}
+.stage em:empty{display:none}
+.stage .mark{flex:none;font-size:18px;width:24px;text-align:center;color:#6bdc8f;font-weight:700}
+.stage.cleared .no{background:#2f7d4f}
+.stage.now{outline:2px solid var(--acc)}
+.stage.locked{opacity:.5}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;border-top:1px solid var(--line)}
 .row label{flex:1}
 .row input{width:24px;height:24px;accent-color:var(--acc)}
@@ -74,7 +84,7 @@ dialog p,dialog li{color:#cfd3e0}
 </head>
 <body>
 <header>
-  <button id="sizeBtn" aria-label="큐브 크기와 설정">9×9<small>▾</small></button>
+  <button id="sizeBtn" aria-label="단계 선택">1단계 · 3×3<small>▾</small></button>
   <div class="hud" aria-live="off">
     <div><b id="timer">0:00.0</b><span id="timerLabel">시간</span></div>
     <div><b id="moves">0</b><span>회전</span></div>
@@ -97,14 +107,20 @@ dialog p,dialog li{color:#cfd3e0}
 </nav>
 
 <dialog id="menu">
-  <h2>큐브 크기</h2>
-  <div class="sizes" id="sizes"></div>
+  <h2>메뉴</h2>
+  <button class="wide" id="menuStages" style="margin:0 0 10px">단계 선택</button>
   <div class="row"><label for="soundChk">회전 소리</label><input type="checkbox" id="soundChk"></div>
   <div class="row"><label for="vibChk">진동 (안드로이드)</label><input type="checkbox" id="vibChk"></div>
   <div class="row"><label for="hiChk">돌릴 줄 강조 표시</label><input type="checkbox" id="hiChk"></div>
-  <div class="row" style="display:block;padding:8px 0">최고 기록<ul class="records" id="records"></ul></div>
   <button class="wide" id="resetBtn">맞춰진 상태로 되돌리기</button>
   <button class="wide pri" id="menuClose">닫기</button>
+</dialog>
+
+<dialog id="stages">
+  <h2>단계 선택</h2>
+  <p style="margin:-6px 0 12px;font-size:13px">3×3부터 시작해요. 완성하면 다음 크기가 열려요.</p>
+  <div id="stageList"></div>
+  <button class="wide" id="stagesClose">닫기</button>
 </dialog>
 
 <dialog id="help">
@@ -112,7 +128,7 @@ dialog p,dialog li{color:#cfd3e0}
   <ul class="gest">
     <li><i>☝️</i><div><b>큐브 위를 밀기</b><br>손가락이 닿은 줄이 손가락을 따라 돌아가요. 손을 떼면 90°에 딱 맞춰져요. 가운데 줄(슬라이스)도 똑같이 돌릴 수 있어요.</div></li>
     <li><i>🌀</i><div><b>큐브 바깥을 밀기</b><br>큐브 전체를 돌려서 다른 면을 봐요.</div></li>
-    <li><i>🤏</i><div><b>두 손가락</b><br>벌리면 확대, 오므리면 축소, 같이 움직이면 화면 이동. 9×9는 확대해서 돌리면 편해요.</div></li>
+    <li><i>🤏</i><div><b>두 손가락</b><br>벌리면 확대, 오므리면 축소, 같이 움직이면 화면 이동. 큰 큐브는 확대해서 돌리면 편해요.</div></li>
     <li><i>🔒</i><div><b>시점 고정</b><br>확대해서 바깥이 안 보일 때 켜면, 큐브 위를 밀어도 전체가 돌아가요.</div></li>
     <li><i>↩️</i><div><b>되돌리기</b><br>잘못 돌린 줄은 바로 되돌려요. 돌리는 중에 손가락을 제자리로 가져가면 취소돼요.</div></li>
     <li><i>💾</i><div><b>자동 저장</b><br>앱을 닫아도 이어서 맞출 수 있어요. 시간은 다음 회전부터 다시 흘러요.</div></li>
@@ -121,10 +137,12 @@ dialog p,dialog li{color:#cfd3e0}
 </dialog>
 
 <dialog id="win">
-  <h2>🎉 완성!</h2>
+  <h2 id="winTitle">🎉 완성!</h2>
   <div class="big"><div><b id="winTime">0:00</b><span>시간</span></div><div><b id="winMoves">0</b><span>회전</span></div></div>
   <p class="best" id="winBest"></p>
-  <button class="wide pri" id="winAgain">다시 섞기</button>
+  <p class="best" id="winUnlock" style="color:#6bdc8f"></p>
+  <button class="wide pri" id="winNext">다음 단계</button>
+  <button class="wide" id="winAgain">이 단계 다시 하기</button>
   <button class="wide" id="winClose">큐브 감상하기</button>
 </dialog>
 

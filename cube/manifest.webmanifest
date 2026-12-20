@@ -1,6 +1,6 @@
 {
-  "name": "9×9 큐브 3D",
-  "short_name": "9×9 큐브",
+  "name": "단계별 큐브 3D",
+  "short_name": "큐브 3D",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

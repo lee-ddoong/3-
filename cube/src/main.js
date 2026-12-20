@@ -16,7 +16,32 @@ const FACE_NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [
 const STORE = 'cube3d.v1';
 const SETTINGS = 'cube3d.settings';
 const RECORDS = 'cube3d.records';
-const MIN_N = 2, MAX_N = 9;
+const PROGRESS = 'cube3d.progress';
+const MIN_N = 3, MAX_N = 9;
+// 단계: 3×3에서 시작해 하나씩 완성하면 다음 크기가 열림
+const STAGES = [
+  { n: 3, name: '입문', tip: '기본 큐브. 한 층씩 맞추는 방법부터 익혀요.' },
+  { n: 4, name: '초급', tip: '가운데 2×2 센터와 엣지 짝 맞추기. 패리티가 처음 나와요.' },
+  { n: 5, name: '중급', tip: '3×3 센터를 만들고 엣지 세 조각을 한 줄로 모아요.' },
+  { n: 6, name: '중상급', tip: '센터가 4×4로 커져요. 짝수 큐브의 패리티를 다시 만나요.' },
+  { n: 7, name: '상급', tip: '센터 5×5, 엣지 다섯 조각. 집중력이 필요해요.' },
+  { n: 8, name: '고수', tip: '센터 6×6. 확대와 시점 고정을 적극 활용하세요.' },
+  { n: 9, name: '마스터', tip: '마지막 단계. 센터 7×7과 엣지 일곱 조각을 모두 맞춰요.' },
+];
+const stageNo = (n) => n - MIN_N + 1;
+function unlockedMax() {
+  const p = readJSON(PROGRESS);
+  let m = p && p.max >= MIN_N ? p.max : MIN_N;
+  const rec = readJSON(RECORDS) || {};
+  for (const k of Object.keys(rec)) if (+k >= MIN_N) m = Math.max(m, Math.min(MAX_N, +k + 1));
+  return m;
+}
+function unlockNext(n) {
+  const before = unlockedMax();
+  const max = Math.max(before, Math.min(MAX_N, n + 1));
+  writeJSON(PROGRESS, { max });
+  return max > before;
+}
 
 /* ---------------- 설정·기록 ---------------- */
 const settings = Object.assign({ sound: true, vib: true, hi: true, helped: false },
@@ -302,7 +327,7 @@ function updateHud() {
   $('#timer').classList.toggle('paused', paused || !state.scrambled);
   $('#timerLabel').textContent = !state.scrambled ? '연습 모드' : state.solved ? '완성' : paused ? '일시정지' : state.running ? '시간' : '첫 회전 시 시작';
   $('#moves').textContent = state.history.length;
-  $('#sizeBtn').firstChild.textContent = `${N}×${N}`;
+  $('#sizeBtn').firstChild.textContent = `${stageNo(N)}단계 · ${N}×${N}`;
   $('#undoBtn').disabled = state.history.length === 0;
 }
 setInterval(() => { if (state.running) updateHud(); }, 100);
@@ -570,31 +595,49 @@ $('#viewBtn').onclick = () => { defaultView(); saveSoon(); };
 
 const menu = $('#menu');
 function renderMenu() {
-  const box = $('#sizes'); box.innerHTML = '';
-  for (let n = MIN_N; n <= MAX_N; n++) {
-    const b = document.createElement('button');
-    b.textContent = `${n}×${n}`;
-    b.setAttribute('aria-current', String(n === N));
-    b.onclick = async () => {
-      if (n === N) { menu.close(); return; }
-      if (inProgress() && !(await ask(`맞추던 큐브를 버리고 ${n}×${n}로 바꿀까요?`))) return;
-      newGame(n, false); defaultView(); menu.close();
-      toast(`${n}×${n} 큐브 · '섞기'를 누르면 시작해요`);
-    };
-    box.appendChild(b);
-  }
-  const rec = readJSON(RECORDS) || {};
-  const ul = $('#records'); ul.innerHTML = '';
-  for (let n = MIN_N; n <= MAX_N; n++) {
-    const li = document.createElement('li');
-    li.textContent = `${n}×${n}  ${rec[n] ? `${fmt(rec[n].t)} · ${rec[n].m}회` : '—'}`;
-    ul.appendChild(li);
-  }
   $('#soundChk').checked = settings.sound;
   $('#vibChk').checked = settings.vib;
   $('#hiChk').checked = settings.hi;
 }
-$('#menuBtn').onclick = $('#sizeBtn').onclick = () => { renderMenu(); menu.showModal(); };
+$('#menuBtn').onclick = () => { renderMenu(); menu.showModal(); };
+
+/* ---------------- 단계 선택 ---------------- */
+const stagesDlg = $('#stages');
+function renderStages() {
+  const rec = readJSON(RECORDS) || {};
+  const max = unlockedMax();
+  const list = $('#stageList'); list.innerHTML = '';
+  for (const st of STAGES) {
+    const locked = st.n > max, cleared = !!rec[st.n], current = st.n === N && inProgress();
+    const b = document.createElement('button');
+    b.className = 'stage' + (locked ? ' locked' : '') + (cleared ? ' cleared' : '') + (st.n === N ? ' now' : '');
+    b.innerHTML = '<span class="no"></span><span class="body"><b></b><small></small><em></em></span><span class="mark"></span>';
+    b.querySelector('.no').textContent = stageNo(st.n);
+    b.querySelector('b').textContent = `${st.n}×${st.n} · ${st.name}`;
+    b.querySelector('small').textContent = locked ? `이전 단계(${st.n - 1}×${st.n - 1})를 완성하면 열려요` : st.tip;
+    b.querySelector('em').textContent = current ? '▶ 맞추는 중 · 눌러서 이어하기'
+      : cleared ? `최고 ${fmt(rec[st.n].t)} · ${rec[st.n].m}회` : '';
+    b.querySelector('.mark').textContent = locked ? '🔒' : cleared ? '✓' : '';
+    b.setAttribute('aria-label', `${stageNo(st.n)}단계 ${st.n}×${st.n} ${st.name}${locked ? ' 잠김' : cleared ? ' 완성함' : ''}`);
+    b.onclick = () => pickStage(st.n);
+    list.appendChild(b);
+  }
+}
+function openStages() { renderStages(); stagesDlg.showModal(); }
+async function pickStage(n) {
+  if (n > unlockedMax()) { toast(`이전 단계(${n - 1}×${n - 1})를 먼저 완성해 주세요`); return; }
+  if (n === N && inProgress()) { stagesDlg.close(); return; }
+  if (inProgress() && !(await ask(`맞추던 큐브를 버리고 ${stageNo(n)}단계(${n}×${n})를 시작할까요?`))) return;
+  stagesDlg.close();
+  startStage(n);
+}
+function startStage(n) {
+  newGame(n, true); defaultView(); save();
+  toast(`${stageNo(n)}단계 ${n}×${n} 시작! 첫 회전부터 시간이 흘러요`);
+}
+$('#sizeBtn').onclick = openStages;
+$('#stagesClose').onclick = () => stagesDlg.close();
+$('#menuStages').onclick = () => { menu.close(); openStages(); };
 $('#menuClose').onclick = () => menu.close();
 $('#soundChk').onchange = (e) => { settings.sound = e.target.checked; saveSettings(); unlockAudio(); };
 $('#vibChk').onchange = (e) => { settings.vib = e.target.checked; saveSettings(); };
@@ -602,28 +645,40 @@ $('#hiChk').onchange = (e) => { settings.hi = e.target.checked; saveSettings(); 
 $('#resetBtn').onclick = async () => {
   if (inProgress() && !(await ask('맞추던 큐브를 버리고 맞춰진 상태로 되돌릴까요?'))) return;
   newGame(N, false); menu.close();
+  toast('맞춰진 상태 · 자유롭게 연습해 보세요');
 };
 
 const help = $('#help');
 $('#helpBtn').onclick = () => help.showModal();
-$('#helpClose').onclick = () => { help.close(); settings.helped = true; saveSettings(); };
+$('#helpClose').onclick = () => {
+  const first = !settings.helped;
+  help.close(); settings.helped = true; saveSettings();
+  if (first && !inProgress()) openStages();
+};
 
 const winDlg = $('#win');
 function win() {
   state.elapsed = elapsedNow(); state.running = false; state.solved = true;
   const t = state.elapsed, m = state.history.length;
+  const opened = unlockNext(N); // 기록 저장 전에 확인해야 새로 열린 단계를 알 수 있음
   const rec = readJSON(RECORDS) || {};
   const prev = rec[N];
   let best = '';
-  if (!prev || t < prev.t) { rec[N] = { t, m }; writeJSON(RECORDS, rec); best = prev ? `🏆 ${N}×${N} 최고 기록 경신! (이전 ${fmt(prev.t)})` : `🏆 ${N}×${N} 첫 기록이에요!`; }
-  else best = `${N}×${N} 최고 기록 ${fmt(prev.t)}`;
+  if (!prev || t < prev.t) { rec[N] = { t, m }; writeJSON(RECORDS, rec); best = prev ? `🏆 최고 기록 경신! (이전 ${fmt(prev.t)})` : `🏆 ${stageNo(N)}단계 첫 완성!`; }
+  else best = `최고 기록 ${fmt(prev.t)}`;
+  const next = N < MAX_N ? N + 1 : 0;
+  $('#winTitle').textContent = N === MAX_N ? '🏆 마스터 완성!' : `🎉 ${stageNo(N)}단계 완성!`;
+  $('#winUnlock').textContent = opened && next ? `🔓 ${stageNo(next)}단계(${next}×${next})가 열렸어요` : N === MAX_N ? '모든 단계를 완성했어요' : '';
+  $('#winNext').hidden = !next;
+  $('#winNext').textContent = next ? `다음 단계 ▶ ${next}×${next}` : '';
   $('#winTime').textContent = fmt(t);
   $('#winMoves').textContent = m;
   $('#winBest').textContent = best;
   save();
   setTimeout(() => winDlg.showModal(), 350);
 }
-$('#winAgain').onclick = () => { winDlg.close(); newGame(N, true); toast('섞었어요! 첫 회전부터 시간이 흘러요'); };
+$('#winNext').onclick = () => { winDlg.close(); startStage(N + 1); };
+$('#winAgain').onclick = () => { winDlg.close(); startStage(N); };
 $('#winClose').onclick = () => winDlg.close();
 
 /* ---------------- 앱 생명주기 ---------------- */
@@ -633,10 +688,13 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { pauseTimer(); save(); });
 
 /* ---------------- 시작 ---------------- */
-if (!restore()) { newGame(9, false); defaultView(); }
+const resumed = restore();
+if (!resumed) { newGame(MIN_N, false); defaultView(); }
 updateHud();
 kick();
+// 처음이면 조작 안내 → 단계 선택, 맞추던 큐브가 있으면 바로 이어하기
 if (!settings.helped) help.showModal();
+else if (!(state.scrambled && !state.solved)) openStages();
 
 // 자동 검사용 훅
-window.__cube = { get state() { return state; }, get N() { return N; }, isSolved, applyInstant, undo, cubies: () => cubies, root, camera, newGame };
+window.__cube = { pickStage, get state() { return state; }, get N() { return N; }, isSolved, applyInstant, undo, cubies: () => cubies, root, camera, newGame };
