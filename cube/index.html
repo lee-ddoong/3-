@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="9×9 큐브">
 <title>9×9 큐브 3D</title>
+<meta name="claude:search" content="휴대폰에서 손가락으로 줄을 밀어 돌리는 9×9 3D 큐브 퍼즐 게임입니다. 섞기, 되돌리기, 시간과 회전 수 기록, 자동 저장을 지원하고 2×2부터 9×9까지 크기를 고를 수 있습니다. 어두운 배경 위의 입체 큐브로, 루빅스 큐브 같은 회전 퍼즐 시뮬레이터입니다.">
 <meta name="description" content="휴대폰에서 손가락으로 돌리는 9×9 3D 큐브 퍼즐. 섞기, 되돌리기, 기록, 자동 저장.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -125,6 +126,12 @@ dialog p,dialog li{color:#cfd3e0}
   <p class="best" id="winBest"></p>
   <button class="wide pri" id="winAgain">다시 섞기</button>
   <button class="wide" id="winClose">큐브 감상하기</button>
+</dialog>
+
+<dialog id="ask">
+  <h2 id="askText" style="font-size:18px;line-height:1.4"></h2>
+  <button class="wide pri" id="askYes">네</button>
+  <button class="wide" id="askNo">아니요</button>
 </dialog>
 
 <div id="toast"></div>

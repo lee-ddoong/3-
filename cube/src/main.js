@@ -541,10 +541,22 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 /* ---------------- 버튼 ---------------- */
+// 브라우저 기본 confirm 대신 쓰는 페이지 안 확인 창
+function ask(text) {
+  const d = $('#ask');
+  $('#askText').textContent = text;
+  return new Promise((res) => {
+    const done = (v) => { d.close(); res(v); };
+    $('#askYes').onclick = () => done(true);
+    $('#askNo').onclick = () => done(false);
+    d.oncancel = () => res(false);
+    d.showModal();
+  });
+}
 function inProgress() { return state.scrambled && !state.solved && state.history.length > 0; }
 
-$('#scrambleBtn').onclick = () => {
-  if (inProgress() && !confirm('지금 맞추던 큐브를 버리고 새로 섞을까요?')) return;
+$('#scrambleBtn').onclick = async () => {
+  if (inProgress() && !(await ask('지금 맞추던 큐브를 버리고 새로 섞을까요?'))) return;
   newGame(N, true);
   toast('섞었어요! 첫 회전부터 시간이 흘러요');
 };
@@ -563,9 +575,9 @@ function renderMenu() {
     const b = document.createElement('button');
     b.textContent = `${n}×${n}`;
     b.setAttribute('aria-current', String(n === N));
-    b.onclick = () => {
+    b.onclick = async () => {
       if (n === N) { menu.close(); return; }
-      if (inProgress() && !confirm(`맞추던 큐브를 버리고 ${n}×${n}로 바꿀까요?`)) return;
+      if (inProgress() && !(await ask(`맞추던 큐브를 버리고 ${n}×${n}로 바꿀까요?`))) return;
       newGame(n, false); defaultView(); menu.close();
       toast(`${n}×${n} 큐브 · '섞기'를 누르면 시작해요`);
     };
@@ -587,8 +599,8 @@ $('#menuClose').onclick = () => menu.close();
 $('#soundChk').onchange = (e) => { settings.sound = e.target.checked; saveSettings(); unlockAudio(); };
 $('#vibChk').onchange = (e) => { settings.vib = e.target.checked; saveSettings(); };
 $('#hiChk').onchange = (e) => { settings.hi = e.target.checked; saveSettings(); };
-$('#resetBtn').onclick = () => {
-  if (inProgress() && !confirm('맞추던 큐브를 버리고 맞춰진 상태로 되돌릴까요?')) return;
+$('#resetBtn').onclick = async () => {
+  if (inProgress() && !(await ask('맞추던 큐브를 버리고 맞춰진 상태로 되돌릴까요?'))) return;
   newGame(N, false); menu.close();
 };
 
