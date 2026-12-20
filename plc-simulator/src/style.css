@@ -300,3 +300,6 @@ textarea#ilText{width:100%;height:calc(100% - 40px);min-height:180px;font-family
 #top button{padding:4px 8px;font-size:12.5px}
 .grp{padding-left:6px}
 @media (max-width:1500px){.grp label{font-size:0;gap:0}.grp label select{font-size:12px}}
+
+#top .dlbtn{display:inline-flex;align-items:center;padding:4px 10px;font-size:12.5px;font-weight:600;border-radius:6px;color:#0b1120;background:#fb923c;text-decoration:none;white-space:nowrap}
+#top .dlbtn:hover{background:#fdba74}

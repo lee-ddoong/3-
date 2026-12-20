@@ -308,6 +308,9 @@ textarea#ilText{width:100%;height:calc(100% - 40px);min-height:180px;font-family
 .grp{padding-left:6px}
 @media (max-width:1500px){.grp label{font-size:0;gap:0}.grp label select{font-size:12px}}
 
+#top .dlbtn{display:inline-flex;align-items:center;padding:4px 10px;font-size:12.5px;font-weight:600;border-radius:6px;color:#0b1120;background:#fb923c;text-decoration:none;white-space:nowrap}
+#top .dlbtn:hover{background:#fdba74}
+
 </style>
 </head>
 <body>
@@ -335,6 +338,7 @@ textarea#ilText{width:100%;height:calc(100% - 40px);min-height:180px;font-family
     <input type="file" id="fileIn" accept=".json,.il,.txt" hidden>
   </div>
   <div class="spacer"></div>
+  <a id="btnDownload" class="dlbtn" href="https://github.com/lee-ddoong/plc-simulator/releases/latest" target="_blank" rel="noopener" title="Windows 설치판(오프라인) 다운로드">⬇ 설치판</a>
   <button id="btnHelp">? 도움말</button>
 </header>
 
@@ -3700,6 +3704,8 @@ function showHelp() {
   </div>`, [{ label: '닫기', primary: true }], { wide: true, noFocus: true });
 }
 $('#btnHelp').onclick = showHelp;
+// 데스크톱(Electron)판에서는 설치판 다운로드 버튼 숨김
+if (/Electron/i.test(navigator.userAgent)) $('#btnDownload').remove();
 
 /* =====================================================================
  * 키보드

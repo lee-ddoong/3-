@@ -1215,6 +1215,8 @@ function showHelp() {
   </div>`, [{ label: '닫기', primary: true }], { wide: true, noFocus: true });
 }
 $('#btnHelp').onclick = showHelp;
+// 데스크톱(Electron)판에서는 설치판 다운로드 버튼 숨김
+if (/Electron/i.test(navigator.userAgent)) $('#btnDownload').remove();
 
 /* =====================================================================
  * 키보드
