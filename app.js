@@ -135,7 +135,7 @@ function hit(p) {
 }
 cv.addEventListener('pointerdown', e => {
   if (recording) return;
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   const p = toStage(e); pts.set(e.pointerId, p);
   const it = S.items.find(i => i.id === sel);
   if (pts.size === 2 && it) {
