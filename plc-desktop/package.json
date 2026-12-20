@@ -10,7 +10,10 @@
   "scripts": {
     "prepare-app": "node prepare.js",
     "start": "npm run prepare-app && electron .",
-    "dist:win": "npm run prepare-app && electron-builder --win portable zip --x64"
+    "dist:win": "npm run prepare-app && electron-builder --win portable zip --x64 && node make-setup.js",
+    "dist:dir": "npm run prepare-app && electron-builder --win dir --x64",
+    "dist:portable": "npm run prepare-app && electron-builder --win portable zip --x64",
+    "dist:setup": "npm run dist:dir && node make-setup.js"
   },
   "build": {
     "appId": "edu.plcsim.desktop",
