@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC 가상 실습 시뮬레이터 — XGK 스타일 교육용</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">PLC</span><div><b>PLC 가상 실습 시뮬레이터</b><small>XGK 스타일 · LS ELECTRIC PLC 학습용 (비공식 교육용)</small></div></div>
+  <button id="btnMission" class="mission-btn" title="미션 선택"><span id="mLevel">L1</span><span id="mTitle">미션</span><span>▾</span></button>
+  <div class="grp" title="PLC 운전 모드 (CPU 키 스위치)">
+    <button id="btnRun">▶ RUN</button><button id="btnStop">■ STOP</button>
+  </div>
+  <div class="grp" title="스캔 사이클 제어">
+    <button id="btnStep" title="Step Scan: Input Scan → 렁별 실행 → Output Update 단계 진행">⤼ Step Scan</button>
+    <button id="btnCont" title="연속 RUN: PLC RUN + 시간 진행">⏵ 연속 RUN</button>
+    <button id="btnPause" title="일시정지: 가상 시간 정지">⏸ 일시정지</button>
+    <button id="btnOne" title="한 스캔 실행">⏭ 한 스캔</button>
+    <button id="btnReset" title="PLC 메모리와 공정 상태 초기화">⟲ 초기화</button>
+  </div>
+  <div class="grp">
+    <label>속도<select id="selSpeed"><option value="0.25">×0.25</option><option value="0.5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select></label>
+    <label>스캔<select id="selScan"><option value="10" selected>10ms</option><option value="20">20ms</option><option value="50">50ms</option><option value="100">100ms</option></select></label>
+  </div>
+  <div class="grp">
+    <button id="btnSave" title="브라우저에 저장 (Ctrl+S)">💾 저장</button>
+    <button id="btnExport" title="프로젝트 JSON / IL 파일로 내보내기">⇩ 내보내기</button>
+    <button id="btnImport" title="JSON 프로젝트 또는 IL(.il/.txt) 가져오기">⇧ 가져오기</button>
+    <input type="file" id="fileIn" accept=".json,.il,.txt" hidden>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnHelp">? 도움말</button>
+</header>
+
+<main id="grid">
+  <section id="hw" class="pane">
+    <h2>① PLC 하드웨어 <span class="sub" id="hwMode"></span></h2>
+    <div id="rack"></div>
+    <div class="scroll" id="hwInfo"></div>
+  </section>
+  <section id="lad" class="pane">
+    <h2>② Ladder 편집기 <span id="ladStatus"></span><span class="sub" id="ladHint">셀 클릭 → 도구 배치 · 더블클릭 편집 · F3/F4 접점 · F5/F6 선 · F9 코일 · F10 응용명령</span></h2>
+    <div id="ladTools"></div>
+    <div id="ladView" tabindex="0"></div>
+    <div id="ladErr"></div>
+  </section>
+  <section id="proc" class="pane">
+    <h2>③ 공정 시뮬레이터 <span class="sub" id="plantName"></span></h2>
+    <div class="scroll">
+      <div id="plantView"></div>
+      <div id="plantCtl"></div>
+      <details id="faultBox"><summary>⚡ 고장 주입 (트러블슈팅 훈련)</summary><div id="faultList"></div></details>
+    </div>
+  </section>
+  <section id="mon" class="pane">
+    <div class="tabs" id="monTabs"></div>
+    <div id="monBody"></div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden"><div class="mbox" id="mBox"><div class="mhead"><h3 id="mHead"></h3><button class="x" id="mClose">✕</button></div><div id="mBody"></div><div id="mFoot"></div></div></div>
+<div id="toast"></div>
+<datalist id="dlVars"></datalist>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>
