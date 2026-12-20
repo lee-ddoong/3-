@@ -6,6 +6,7 @@ import {
   Quaternion, Matrix4, Raycaster, HemisphereLight, DirectionalLight, SRGBColorSpace,
   BufferAttribute, DoubleSide,
 } from 'three';
+import { solve, STEPS } from './solver.js';
 
 const $ = (s) => document.querySelector(s);
 const HALF = Math.PI / 2;
@@ -224,7 +225,7 @@ const normQ = (q) => { const r = ((q % 4) + 4) % 4; return r === 3 ? -1 : r; };
 /* ---------------- 게임 상태 ---------------- */
 const state = {
   scramble: [], history: [], elapsed: 0, running: false, startAt: 0,
-  scrambled: false, solved: false, zoom: 1,
+  scrambled: false, solved: false, zoom: 1, hinted: false,
 };
 let pan = new Vector2();
 
@@ -241,7 +242,7 @@ function decMoves(s) {
 function save() {
   writeJSON(STORE, {
     n: N, s: encMoves(state.scramble), h: encMoves(state.history),
-    e: elapsedNow(), sc: state.scrambled, so: state.solved,
+    e: elapsedNow(), sc: state.scrambled, so: state.solved, hi: state.hinted,
     v: root.quaternion.toArray(), z: state.zoom,
   });
 }
@@ -258,7 +259,7 @@ function restore() {
     for (const m of state.scramble) applyInstant(m);
     for (const m of state.history) applyInstant(m);
     state.elapsed = d.e || 0; state.running = false;
-    state.scrambled = !!d.sc; state.solved = !!d.so;
+    state.scrambled = !!d.sc; state.solved = !!d.so; state.hinted = !!d.hi;
     if (Array.isArray(d.v)) root.quaternion.fromArray(d.v).normalize();
     state.zoom = d.z || 1;
     fitCamera();
@@ -270,20 +271,23 @@ function newGame(n, scramble) {
   finishTween();
   build(n);
   state.scramble = []; state.history = [];
-  state.elapsed = 0; state.running = false; state.solved = false; state.scrambled = false;
+  state.elapsed = 0; state.running = false; state.solved = false; state.scrambled = false; state.hinted = false;
   if (scramble) {
     state.scramble = makeScramble(n);
     for (const m of state.scramble) applyInstant(m);
     state.scrambled = true;
   }
   updateHud(); save(); kick();
+  if (typeof refreshHint === 'function') refreshHint();
 }
 
 function makeScramble(n) {
   const len = n === 2 ? 12 : n === 3 ? 25 : n * 15;
   const out = []; let prev = null;
   while (out.length < len) {
-    const m = { a: (Math.random() * 3) | 0, l: (Math.random() * n) | 0, q: [1, -1, 2][(Math.random() * 3) | 0] };
+    // 3×3은 공식 섞기처럼 바깥 면만 돌려 센터 위치를 그대로 둠
+    const l = n === 3 ? ((Math.random() * 2) | 0) * 2 : (Math.random() * n) | 0;
+    const m = { a: (Math.random() * 3) | 0, l, q: [1, -1, 2][(Math.random() * 3) | 0] };
     if (prev && prev.a === m.a && prev.l === m.l) continue;
     // 맞은편 바깥줄과 같은 축 회전만 반복되지 않도록
     out.push(m); prev = m;
@@ -305,6 +309,7 @@ function userMove(m, fromUndo) {
   feedback();
   if (state.scrambled && !state.solved && isSolved()) win();
   updateHud(); saveSoon();
+  refreshHint(fromUndo ? null : m);
 }
 
 function undo() {
@@ -329,6 +334,8 @@ function updateHud() {
   $('#moves').textContent = state.history.length;
   $('#sizeBtn').firstChild.textContent = `${stageNo(N)}단계 · ${N}×${N}`;
   $('#undoBtn').disabled = state.history.length === 0;
+  $('#hintBtn').hidden = N !== 3;
+  if (N !== 3 && hintOpen) closeHint();
 }
 setInterval(() => { if (state.running) updateHud(); }, 100);
 
@@ -366,10 +373,15 @@ function feedback() {
 
 /* ---------------- 카메라 ---------------- */
 let vw = 1, vh = 1;
+let coverH = 0; // 아래쪽을 가리는 힌트 창 높이: 큐브를 그 위 빈 곳 가운데로 올림
 function fitCamera() {
-  camera.aspect = vw / vh;
-  const f = (camera.fov * Math.PI) / 360;
-  const fh = Math.atan(Math.tan(f) * camera.aspect);
+  const visH = Math.max(80, vh - coverH);
+  const fullH = vh + coverH;
+  camera.aspect = vw / fullH;
+  if (coverH) camera.setViewOffset(vw, fullH, 0, coverH, vw, vh); else camera.clearViewOffset();
+  const f0 = (camera.fov * Math.PI) / 360;
+  const f = Math.atan(Math.tan(f0) * (visH / fullH));
+  const fh = Math.atan(Math.tan(f0) * (vw / fullH));
   const r = N * 0.78; // 어떤 방향으로 돌려도 화면 안에 들어오는 크기
   const dist = r / Math.sin(Math.min(f, fh));
   camera.position.set(pan.x, pan.y, dist / state.zoom);
@@ -385,7 +397,7 @@ function defaultView() {
   fitCamera();
 }
 function unitsPerPx() {
-  return (2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360)) / vh;
+  return (2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360)) / (vh + coverH);
 }
 
 new ResizeObserver(() => {
@@ -470,6 +482,7 @@ function pinchInfo() {
 
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
+  if (playing.length) stopPlaying();
   try { canvas.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
@@ -656,6 +669,126 @@ $('#helpClose').onclick = () => {
   if (first && !inProgress()) openStages();
 };
 
+/* ---------------- 3×3 풀이 힌트 ---------------- */
+const COLOR_NAMES = ['빨간', '주황', '흰', '노란', '초록', '파란'];
+const hintPanel = $('#hintPanel');
+const hintMat = new MeshStandardMaterial({ vertexColors: true, map: stickerMap, roughness: 0.4, metalness: 0, emissive: 0x3a3412 });
+let hintOpen = false, hintPlan = null, hintMarked = [], playing = [];
+
+function cubeModel() {
+  const v = new Vector3();
+  return cubies.map((c) => ({
+    p: [idx(c.position.x) - 1, idx(c.position.y) - 1, idx(c.position.z) - 1],
+    s: c.userData.stickers.map((s) => {
+      v.copy(s.n).applyQuaternion(c.quaternion);
+      return { n: [Math.round(v.x), Math.round(v.y), Math.round(v.z)], c: s.c };
+    }),
+  }));
+}
+function clearHintMark() {
+  for (const c of hintMarked) if (c.material === hintMat) c.material = cubieMat;
+  hintMarked = []; kick();
+}
+function describeMove(m) {
+  const dir = new Vector3(); dir.setComponent(m.a, m.l === 2 ? 1 : -1);
+  const center = cubies.find((c) => c.userData.stickers.length === 1
+    && idx(c.position.getComponent(m.a)) === m.l && idx(c.position.getComponent((m.a + 1) % 3)) === 1 && idx(c.position.getComponent((m.a + 2) % 3)) === 1);
+  const color = center ? COLOR_NAMES[center.userData.stickers[0].c] : '';
+  const sgn = m.l === 2 ? 1 : -1;
+  const turnTxt = Math.abs(m.q) === 2 ? '반 바퀴(180°)' : m.q === -sgn ? '시계 방향 ↻' : '반시계 방향 ↺';
+  const w = dir.applyQuaternion(root.quaternion);
+  const where = w.y > 0.6 ? '위' : w.y < -0.6 ? '아래' : w.z < -0.2 ? '뒤' : w.x < 0 ? '왼쪽 앞' : '오른쪽 앞';
+  return { face: `${color} 면(${where})`, turnTxt, where, hidden: w.z < 0.2 && w.y < 0.6 };
+}
+// done: 방금 돌린 수. 힌트대로 돌렸으면 계획을 그대로 이어 가고, 다르게 돌렸으면 새로 계산
+function refreshHint(done) {
+  if (!hintOpen) return;
+  const follows = done && hintPlan && hintPlan.length && hintPlan[0].a === done.a && hintPlan[0].l === done.l && normQ(hintPlan[0].q) === normQ(done.q);
+  clearHintMark();
+  const show = (title, desc, move, note, can) => {
+    $('#hpStep').textContent = title; $('#hpDesc').textContent = desc;
+    $('#hpMove').textContent = move; $('#hpNote').textContent = note;
+    $('#hpShow').disabled = !can; $('#hpPlay').disabled = !can;
+  };
+  if (N !== 3) { hintPlan = null; renderDots(-1); show('힌트는 3×3에서만 나와요', '1단계(3×3)에서 초보자 풀이법을 익혀 보세요.', '', '', false); return; }
+  if (isSolved()) {
+    hintPlan = null; renderDots(7);
+    show('다 맞춰졌어요', state.scrambled ? '' : "'섞기'를 누르면 힌트와 함께 연습할 수 있어요.", '', '', false); return;
+  }
+  if (follows) hintPlan.shift();
+  if (!follows || !hintPlan.length) hintPlan = solve(cubeModel());
+  if (!hintPlan || !hintPlan.length) { renderDots(-1); show('힌트를 만들 수 없어요', '되돌리기를 하거나 다시 섞어 주세요.', '', '', false); return; }
+  const m = hintPlan[0], st = STEPS[m.step];
+  const left = hintPlan.filter((x) => x.step === m.step).length;
+  const d = describeMove(m);
+  renderDots(m.step);
+  show(`${m.step + 1}/7 ${st.name}`, st.desc, `다음: ${d.face}을 ${d.turnTxt}`,
+    (d.hidden ? `${d.where}쪽이라 잘 안 보여요. 큐브를 돌려 빛나는 줄을 찾아보세요. ` : '빛나는 줄을 돌려요. ')
+      + `방향은 그 면을 마주 봤을 때 기준 · 이 단계 남은 수 ${left}`, true);
+  hintMarked = layerOf(m.a, m.l);
+  if (!turn) for (const c of hintMarked) c.material = hintMat;
+  kick();
+}
+function renderDots(cur) {
+  const box = $('#hpDots'); box.innerHTML = '';
+  for (let i = 0; i < 7; i++) {
+    const s = document.createElement('i');
+    s.className = i < cur ? 'done' : i === cur ? 'cur' : '';
+    box.appendChild(s);
+  }
+}
+function markHinted() {
+  if (state.scrambled && !state.solved && !state.hinted) { state.hinted = true; saveSoon(); }
+}
+function playHint(m, done) {
+  finishTween();
+  if (turn) return;
+  markHinted();
+  clearHintMark();
+  beginTurn(m.a, m.l);
+  animateTurn(m.q * HALF, 300 + 120 * Math.abs(m.q), () => {
+    endTurn();
+    userMove({ a: m.a, l: m.l, q: m.q });
+    if (done) done();
+  });
+}
+function stopPlaying() { playing = []; $('#hpPlay').textContent = '이 단계 끝까지 보기'; }
+function playNext() {
+  if (!playing.length || !hintOpen) { stopPlaying(); return; }
+  const m = playing.shift();
+  playHint(m, () => setTimeout(playNext, 220));
+}
+function openHint() {
+  if (state.scrambled && !state.solved && !state.hinted && N === 3) {
+    $('#hpWarn').hidden = false;
+  } else $('#hpWarn').hidden = true;
+  hintOpen = true; hintPanel.hidden = false; stage.classList.add('hinting');
+  markHinted();
+  refreshHint();
+  coverH = hintPanel.offsetHeight + 16; fitCamera();
+}
+function closeHint() {
+  hintOpen = false; hintPlan = null; hintPanel.hidden = true; stage.classList.remove('hinting');
+  coverH = 0; fitCamera();
+  stopPlaying(); clearHintMark();
+}
+$('#hintBtn').onclick = () => (hintOpen ? closeHint() : openHint());
+$('#hpClose').onclick = closeHint;
+$('#hpShow').onclick = () => {
+  unlockAudio(); stopPlaying();
+  finishTween(); // 앞 수가 끝난 뒤의 새 힌트로 진행
+  if (!turn && hintPlan && hintPlan[0]) playHint(hintPlan[0]);
+};
+$('#hpPlay').onclick = () => {
+  unlockAudio();
+  if (playing.length) { stopPlaying(); return; }
+  if (!hintPlan || !hintPlan.length) return;
+  const step = hintPlan[0].step;
+  playing = hintPlan.filter((x) => x.step === step).map((x) => ({ ...x }));
+  $('#hpPlay').textContent = '멈추기';
+  playNext();
+};
+
 const winDlg = $('#win');
 function win() {
   state.elapsed = elapsedNow(); state.running = false; state.solved = true;
@@ -664,7 +797,8 @@ function win() {
   const rec = readJSON(RECORDS) || {};
   const prev = rec[N];
   let best = '';
-  if (!prev || t < prev.t) { rec[N] = { t, m }; writeJSON(RECORDS, rec); best = prev ? `🏆 최고 기록 경신! (이전 ${fmt(prev.t)})` : `🏆 ${stageNo(N)}단계 첫 완성!`; }
+  if (state.hinted) best = '💡 힌트를 써서 이번 기록은 남기지 않았어요';
+  else if (!prev || t < prev.t) { rec[N] = { t, m }; writeJSON(RECORDS, rec); best = prev ? `🏆 최고 기록 경신! (이전 ${fmt(prev.t)})` : `🏆 ${stageNo(N)}단계 첫 완성!`; }
   else best = `최고 기록 ${fmt(prev.t)}`;
   const next = N < MAX_N ? N + 1 : 0;
   $('#winTitle').textContent = N === MAX_N ? '🏆 마스터 완성!' : `🎉 ${stageNo(N)}단계 완성!`;

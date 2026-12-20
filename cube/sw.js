@@ -1,5 +1,5 @@
 // 오프라인에서도 열리도록 파일을 저장해 둠 (새 버전은 다음 실행 때 반영)
-const CACHE = 'cube3d-v2';
+const CACHE = 'cube3d-v3';
 const FILES = ['./', 'index.html', 'game.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

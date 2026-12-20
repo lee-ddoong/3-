@@ -78,6 +78,27 @@ dialog p,dialog li{color:#cfd3e0}
 #win .best{text-align:center;color:var(--acc);min-height:1.4em}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translate(-50%,-10px);background:#fff;color:#222;padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:.25s;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#hintBtn{position:absolute;top:8px;right:10px;min-height:44px;padding:0 14px;border-radius:999px;background:rgba(255,210,63,.95);color:#222;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#hintBtn[hidden]{display:none}
+#hintPanel{position:absolute;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:520px;background:rgba(24,27,36,.96);border:1px solid var(--line);border-radius:18px;padding:12px 14px 14px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#hintPanel[hidden]{display:none}
+#hintPanel .top{display:flex;align-items:center;gap:8px}
+#hpStep{flex:1;font-weight:700;font-size:16px}
+#hpClose{width:40px;height:40px;border-radius:50%;background:#2a2e3a;font-size:16px}
+#hpDots{display:flex;gap:4px;margin:6px 0 8px}
+#hpDots i{flex:1;height:5px;border-radius:3px;background:#363b4b}
+#hpDots i.done{background:#4caf73}
+#hpDots i.cur{background:var(--acc)}
+#hpDesc{margin:0 0 8px;font-size:13px;color:#cfd3e0}
+#hpMove{display:block;font-size:17px;color:var(--acc)}
+#hpNote{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+#hpWarn{font-size:12px;color:#ff9f7a;margin:0 0 6px}
+#hpWarn[hidden]{display:none}
+#hintPanel .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#hintPanel .btns button{min-height:44px;border-radius:12px;background:#2a2e3a;font-weight:600}
+#hintPanel .btns button:first-child{background:var(--acc);color:#222}
+#hintPanel .btns button:disabled{opacity:.4}
+#stage.hinting #hint{display:none}
 #err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--dim)}
 #err[hidden]{display:none}
 </style>
@@ -95,6 +116,15 @@ dialog p,dialog li{color:#cfd3e0}
 <main id="stage">
   <div id="lockBadge" hidden>시점 고정 중 · 밀면 큐브 전체가 돌아가요</div>
   <div id="hint"></div>
+  <button id="hintBtn" aria-label="풀이 힌트">💡 힌트</button>
+  <section id="hintPanel" hidden aria-live="polite">
+    <div class="top"><span id="hpStep"></span><button id="hpClose" aria-label="힌트 닫기">✕</button></div>
+    <div id="hpDots"></div>
+    <p id="hpWarn" hidden>힌트를 쓰면 이번 기록은 남지 않아요. 다음 단계는 그대로 열려요.</p>
+    <p id="hpDesc"></p>
+    <b id="hpMove"></b><small id="hpNote"></small>
+    <div class="btns"><button id="hpShow">한 수 보여주기</button><button id="hpPlay">이 단계 끝까지 보기</button></div>
+  </section>
   <div id="err" hidden>이 기기에서 3D(WebGL)를 켤 수 없어요.<br>다른 브라우저(크롬, 사파리)로 열어 주세요.</div>
 </main>
 
@@ -131,6 +161,7 @@ dialog p,dialog li{color:#cfd3e0}
     <li><i>🤏</i><div><b>두 손가락</b><br>벌리면 확대, 오므리면 축소, 같이 움직이면 화면 이동. 큰 큐브는 확대해서 돌리면 편해요.</div></li>
     <li><i>🔒</i><div><b>시점 고정</b><br>확대해서 바깥이 안 보일 때 켜면, 큐브 위를 밀어도 전체가 돌아가요.</div></li>
     <li><i>↩️</i><div><b>되돌리기</b><br>잘못 돌린 줄은 바로 되돌려요. 돌리는 중에 손가락을 제자리로 가져가면 취소돼요.</div></li>
+    <li><i>💡</i><div><b>힌트 (3×3)</b><br>초보자 풀이법 7단계 중 지금 어디인지, 다음에 어느 면을 어느 방향으로 돌릴지 알려 줘요. 돌릴 줄이 빛나요.</div></li>
     <li><i>💾</i><div><b>자동 저장</b><br>앱을 닫아도 이어서 맞출 수 있어요. 시간은 다음 회전부터 다시 흘러요.</div></li>
   </ul>
   <button class="wide pri" id="helpClose">시작하기</button>
